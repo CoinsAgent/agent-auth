@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/CoinsAgent/wallet-auth",
+  "commit": "eb955b13d16316e29df510128f5a48648518edb5",
+  "sourceTree": "9ffdbef5d53821c0762927af63d9eb83f07d0edd",
+  "esbuild": "0.28.2",
+  "license": "MIT",
+  "dependencies": [
+    {
+      "name": "@noble/curves",
+      "version": "1.9.1",
+      "license": "MIT",
+      "integrity": "sha512-k11yZxZg+t+gWvBbIswW0yoJlu8cHOC7dhunwOzoWH/mXGBiYyR4YY6hAEK/3EUs4UpB8la1RfdRpeGsFHkWsA==",
+      "resolved": "https://registry.npmjs.org/@noble/curves/-/curves-1.9.1.tgz"
+    },
+    {
+      "name": "@noble/hashes",
+      "version": "1.8.0",
+      "license": "MIT",
+      "integrity": "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==",
+      "resolved": "https://registry.npmjs.org/@noble/hashes/-/hashes-1.8.0.tgz"
+    },
+    {
+      "name": "viem",
+      "version": "2.57.15",
+      "license": "MIT",
+      "integrity": "sha512-MU7suTj6YZ8E7UkgNci+IkQXv/4K9IlJ47KjLhe4e+CC/TXPN9DKazasNkE+AMSNFfoLg4RXRLrCXNiRrVzw8w==",
+      "resolved": "https://registry.npmjs.org/viem/-/viem-2.57.15.tgz"
+    },
+    {
+      "name": "zod",
+      "version": "4.6.7",
+      "license": "MIT",
+      "integrity": "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==",
+      "resolved": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz"
+    }
+  ],
+  "files": {
+    "agent-cli.mjs": "7646bbd1e3b6f02eb1ad52b3fd10319cb7a3d76352e09bf3d254385bd04e0816",
+    "third-party.txt": "b4df6a230b9882f2d323eee2720799f93b27bc0e146a7edee722a4dc2523af05",
+    "LICENSE": "fdff9a27cc840d7e9f896cddc3a93d6c1d7a9f231ce8205ff9eb80b7b8a26e59",
+    "audit-lock.json": "032019e93fb169dbdfa7f82a6d7041b5015a70117329692c28f793605d2a28fa",
+    "skill/SKILL.md": "a8d96af8a392e7cca760bb3b367f053cc6664e28aa67e46398859a719b3b2f56",
+    "skill/references/workflow.md": "9d70ec45fa36742f95479b70196140a47eb657ca967fe50f187f1c20f23707b7"
+  }
+}

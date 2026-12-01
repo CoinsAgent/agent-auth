@@ -1,0 +1,33 @@
+{
+  "name": "@coinsagent/agent-auth",
+  "version": "0.1.0",
+  "description": "Independent WalletGate Agent Auth CLI and Agent Skill",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CoinsAgent/agent-auth.git"
+  },
+  "type": "module",
+  "bin": { "agent-auth": "src/agent-auth.mjs" },
+  "os": ["linux"],
+  "engines": { "node": ">=22.22.0" },
+  "files": [
+    "src/agent-auth.mjs",
+    "src/install-skill.mjs",
+    "skills/agent-auth/SKILL.md",
+    "skills/agent-auth/LICENSE",
+    "skills/agent-auth/references/workflow.md",
+    "compatibility.json",
+    "vendor/walletgate/agent-cli.mjs",
+    "vendor/walletgate/manifest.json",
+    "vendor/walletgate/third-party.txt",
+    "vendor/walletgate/LICENSE"
+  ],
+  "scripts": {
+    "prepack": "node scripts/verify.mjs --package",
+    "test": "node --test tests/*.test.mjs",
+    "verify": "node scripts/verify.mjs && npm test",
+    "audit:bundle": "node scripts/verify.mjs --audit",
+    "release:prepare": "node scripts/release.mjs prepare"
+  }
+}
