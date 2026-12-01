@@ -30,7 +30,7 @@ before(async () => {
   await git('tag', 'v' + pkg.version);
   const output = join(temporary, 'release');
   const prepared = await run(process.execPath, ['scripts/release.mjs', 'prepare', output, releaseRef], { cwd: fixture });
-  initial = join(output, packName(pkg.version));
+  initial = join(output, 'agent-auth-' + pkg.version + '.tgz');
   // A second compatible, local fixture version exercises actual npm upgrade and rollback.
   const segments = pkg.version.split('.').map(Number);
   next = [...segments.slice(0, 2), segments[2] + 1].join('.');
@@ -160,4 +160,107 @@ test('publication verification is bound to the reviewed manifest, exact tag and 
   } finally {
     await writeFile(file, original);
   }
+});
+
+test('builds and installs a private tarball using npm URL installation with a cold cache', async () => {
+  const requests = [];
+  const tarball = await readFile(initial);
+  const server = createServer((request, response) => {
+    requests.push(request.url);
+    if (request.url !== '/releases/download/v' + pkg.version + '/agent-auth-' + pkg.version + '.tgz') {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': tarball.length }).end(tarball);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const prefix = join(temporary, 'url-install');
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    await mkdir(prefix);
+    const userConfig = join(prefix, 'empty-npm-userconfig');
+    const globalConfig = join(prefix, 'empty-npm-globalconfig');
+    await Promise.all([writeFile(userConfig, ''), writeFile(globalConfig, '')]);
+    const assetPath = '/releases/download/v' + pkg.version + '/agent-auth-' + pkg.version + '.tgz';
+    await run('npm', ['install', '--prefix', prefix, '--cache', join(prefix, 'cold-cache'), '--ignore-scripts',
+      '--no-audit', '--no-fund', '--no-update-notifier', '--userconfig', userConfig, '--globalconfig', globalConfig,
+      '--registry', origin, origin + assetPath],
+    { cwd: temporary, env: { PATH: process.env.PATH, HOME: prefix } });
+    assert.ok(requests.length > 0);
+    assert.deepEqual([...new Set(requests)], [assetPath]);
+    const metadata = JSON.parse(await readFile(join(prefix, 'node_modules', pkg.name, 'package.json')));
+    assert.equal(metadata.private, true);
+    assert.equal(Object.hasOwn(metadata, 'dependencies'), false);
+    assert.equal((await run(join(prefix, 'node_modules/.bin/agent-auth'), ['--version'])).stdout.trim(), pkg.version);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('pinned Skills CLI installs reviewed Git tag and commit content without Agent Auth on PATH', async () => {
+  const home = join(temporary, 'skill-only-home');
+  const workspace = join(temporary, 'skill-only-workspace');
+  await Promise.all([mkdir(home), mkdir(workspace)]);
+  const compatibility = JSON.parse(await readFile(join(fixture, 'compatibility.json')));
+  const env = {
+    HOME: home, PATH: process.env.PATH, DISABLE_TELEMETRY: '1', GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'url.file://' + fixture + '.insteadOf',
+    GIT_CONFIG_VALUE_0: 'https://github.com/CoinsAgent/agent-auth.git',
+    GIT_CONFIG_KEY_1: 'protocol.file.allow', GIT_CONFIG_VALUE_1: 'always',
+  };
+  const { stdout: commit } = await git('rev-parse', 'HEAD');
+  for (const [ref, agent, skillRoot, ...scope] of [
+    ['v' + pkg.version, 'codex', join(home, '.agents/skills'), '--global'],
+    [commit.trim(), 'claude-code', join(workspace, '.claude/skills')],
+    [commit.trim(), 'openclaw', join(workspace, 'skills')],
+  ]) {
+    await run('npm', ['exec', '--yes', '--ignore-scripts', '--package=skills@' + compatibility.skillsInstaller,
+      '--', 'skills', 'add', 'CoinsAgent/agent-auth@' + ref, '--skill', 'agent-auth', '--agent', agent,
+      '--copy', '--yes', ...scope], { cwd: workspace, env, timeout: 120_000 });
+    for (const path of ['SKILL.md', 'LICENSE', 'references/workflow.md']) {
+      assert.deepEqual(await readFile(join(skillRoot, 'agent-auth', path)),
+        await readFile(join(fixture, 'skills/agent-auth', path)));
+    }
+  }
+  await assert.rejects(stat(join(home, '.local/state/walletgate')), { code: 'ENOENT' });
+});
+
+test('npm exec verifies the tarball and installs the CLI and skill for each explicit target and scope', async () => {
+  const prefix = join(temporary, 'onboarding-prefix');
+  const home = join(temporary, 'onboarding-home');
+  const workspace = join(temporary, 'onboarding-workspace');
+  const state = join(temporary, 'onboarding-wallet-state');
+  await Promise.all([mkdir(prefix), mkdir(home), mkdir(workspace)]);
+  const env = { PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: state, npm_config_prefix: prefix };
+  const digest = sha(await readFile(initial));
+  const onboard = args => run('npm', ['exec', '--yes', '--ignore-scripts', '--package=' + initial, '--',
+    'agent-auth', 'setup', ...args],
+  { cwd: workspace, env, timeout: 120_000 });
+  await assert.rejects(onboard(['--agent', 'codex', '--global', '--tarball', initial, '--sha256', 'a'.repeat(64)]),
+    /tarball digest mismatch/i);
+  await assert.rejects(stat(join(prefix, 'bin/agent-auth')), { code: 'ENOENT' });
+
+  const installed = join(prefix, 'bin/agent-auth');
+  for (const [agent, personal, project] of [
+    ['codex', '.agents/skills', '.agents/skills'],
+    ['claude-code', '.claude/skills', '.claude/skills'],
+    ['openclaw', '.openclaw/skills', 'skills'],
+  ]) {
+    for (const [skillRoot, ...scope] of [
+      [join(home, personal), '--global'], [join(workspace, project), '--scope', 'project'],
+    ]) {
+      const selection = ['--agent', agent, ...scope];
+      const result = JSON.parse((await onboard([...selection, '--tarball', initial, '--sha256', digest])).stdout);
+      assert.equal(result.cli_changed, true);
+      assert.equal(result.skill_path, join(skillRoot, 'agent-auth'));
+      assert.equal(result.skill_changed, true);
+      assert.deepEqual(await readFile(join(result.skill_path, 'SKILL.md')),
+        await readFile(join(fixture, 'skills/agent-auth/SKILL.md')));
+      assert.equal((await run(installed, ['--version'], { cwd: workspace, env })).stdout.trim(), pkg.version);
+      const repeat = JSON.parse((await run(installed, ['setup', ...selection], { cwd: workspace, env })).stdout);
+      assert.equal(repeat.cli_changed, false);
+      assert.equal(repeat.skill_changed, false);
+    }
+  }
+  await assert.rejects(stat(state), { code: 'ENOENT' });
 });

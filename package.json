@@ -8,12 +8,19 @@
     "url": "git+https://github.com/CoinsAgent/agent-auth.git"
   },
   "type": "module",
-  "bin": { "agent-auth": "src/agent-auth.mjs" },
-  "os": ["linux"],
-  "engines": { "node": ">=22.22.0" },
+  "bin": {
+    "agent-auth": "src/agent-auth.mjs"
+  },
+  "os": [
+    "linux"
+  ],
+  "engines": {
+    "node": ">=22.22.0"
+  },
   "files": [
     "src/agent-auth.mjs",
     "src/install-skill.mjs",
+    "src/release-source.mjs",
     "skills/agent-auth/SKILL.md",
     "skills/agent-auth/LICENSE",
     "skills/agent-auth/references/workflow.md",
@@ -29,5 +36,6 @@
     "verify": "node scripts/verify.mjs && npm test",
     "audit:bundle": "node scripts/verify.mjs --audit",
     "release:prepare": "node scripts/release.mjs prepare"
-  }
+  },
+  "private": true
 }

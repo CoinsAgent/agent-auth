@@ -40,7 +40,7 @@ export async function canonicalSkill(directory, version) {
     LICENSE: await readFile(resolve(directory, 'LICENSE'), 'utf8'),
     'SKILL.md': skill
       .replace('---\n\nUse', `license: MIT\nmetadata:\n  version: "${version}"\n---\n\nUse`)
-      .replace(commandLine, `Use the \`agent-auth\` CLI. Run \`agent-auth doctor --skill-version ${version}\` before credential operations. If the command is missing or the versions differ, ask the operator to install the reviewed CLI with \`npm install -g @coinsagent/agent-auth@${version}\`, then run the check again.`),
+      .replace(commandLine, `Use the \`agent-auth\` CLI. Run \`agent-auth doctor --skill-version ${version}\` before credential operations. If the command is missing or the versions differ, ask the operator to verify the tarball from https://github.com/CoinsAgent/agent-auth/releases/tag/v${version} and install it with \`npm install --global --ignore-scripts ./agent-auth-${version}.tgz\`, then run the check again.`),
     'references/workflow.md': workflow
       .replace(/^All examples use .*\.$/m, 'Use the matching installed Agent Auth CLI in a Linux runtime. The operator enables autonomous management on a freshly initialized development or test WalletGate deployment.')
       .replaceAll('npm run --silent cli --', 'agent-auth')

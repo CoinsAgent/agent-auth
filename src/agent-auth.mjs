@@ -14,7 +14,9 @@ function usage() {
   console.log(`Agent Auth ${pkg.version}
 
   agent-auth doctor [--origin ORIGIN] [--skill-version VERSION]
-  agent-auth setup skills --agent codex|claude-code|openclaw --scope user|project [--install-cli]
+  agent-auth setup --agent codex|claude-code|openclaw --global|--scope project
+  agent-auth setup skills --agent codex|claude-code|openclaw --global|--scope project
+  Setup can install a reviewed local tarball with --tarball PATH --sha256 DIGEST.
   agent-auth init --origin ORIGIN
   agent-auth identity | login | token | request-id | iat | create | list | get | update | delete | logout
 
@@ -63,11 +65,22 @@ async function main([command, ...args]) {
     return console.log(JSON.stringify({ status: 'success', version: pkg.version, ...result }));
   }
   if (command === 'setup') {
-    if (args.shift() !== 'skills') throw new Error('Use agent-auth setup skills with an explicit agent and scope.');
+    const skillOnly = args[0] === 'skills';
+    if (skillOnly) args.shift();
     const { values } = parseArgs({ args, options: {
-      agent: { type: 'string' }, scope: { type: 'string' }, 'install-cli': { type: 'boolean' },
+      agent: { type: 'string' }, scope: { type: 'string' }, global: { type: 'boolean' },
+      'install-cli': { type: 'boolean' }, tarball: { type: 'string' }, sha256: { type: 'string' },
     } });
-    const result = await installSkill(root, values, pkg);
+    if (values.global && values.scope && values.scope !== 'user') throw new Error('Choose one installation scope.');
+    values.scope = values.global ? 'user' : values.scope;
+    values['install-cli'] = !skillOnly || values['install-cli'];
+    if ((values.tarball || values.sha256) && !values['install-cli']) {
+      throw new Error('Supply the reviewed tarball and digest to agent-auth setup.');
+    }
+    if (Boolean(values.tarball) !== Boolean(values.sha256)) {
+      throw new Error('Supply --tarball and its reviewed --sha256 together.');
+    }
+    const result = await installSkill(root, values, pkg, compatibility);
     return console.log(JSON.stringify({ status: 'success', version: pkg.version, ...result }));
   }
   const cli = await walletgate();

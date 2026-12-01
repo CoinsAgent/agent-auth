@@ -28,5 +28,6 @@
   "walletgate": {
     "sourceCommit": "eb955b13d16316e29df510128f5a48648518edb5",
     "manifestSha256": "ed34d429bb96a6ea2d1c95c35120db5856484cacf18d2be900c820dc2d8ae895"
-  }
+  },
+  "skillsInstaller": "1.9.1"
 }

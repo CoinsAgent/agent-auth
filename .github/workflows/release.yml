@@ -1,0 +1,131 @@
+name: Agent Auth GitHub release
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Prepare assets, rehearse protected approval, or publish exact reviewed assets
+        type: choice
+        required: true
+        options: [prepare, rehearse, publish]
+      candidate_run_id:
+        description: Successful prepare run ID for rehearsal or publication
+        type: string
+        required: false
+      candidate_digest:
+        description: Reviewed release-manifest.json SHA-256 for rehearsal or publication
+        type: string
+        required: false
+permissions: {}
+concurrency:
+  group: agent-auth-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'CoinsAgent/agent-auth' && inputs.operation == 'prepare' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run verify
+      - run: npm run audit:bundle
+      - name: Prepare exact candidate assets
+        run: |
+          set -eu
+          digest=$(node scripts/release.mjs prepare artifacts/release "$GITHUB_REF")
+          printf 'Candidate manifest SHA-256: `%s`\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest-build-provenance@8beda2b7ed98355c0e97c0a63bec38ae472e66c4 # v4
+        with:
+          subject-path: artifacts/release/*
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-candidate
+          path: artifacts/release/
+          if-no-files-found: error
+
+  validate:
+    if: |
+      github.repository == 'CoinsAgent/agent-auth' &&
+      ((inputs.operation == 'rehearse' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')) ||
+       (inputs.operation == 'publish' && github.ref_type == 'tag'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate preparation run and release environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
+          REVIEWED_DIGEST: ${{ inputs.candidate_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          node scripts/release.mjs validate-run "$CANDIDATE_RUN"
+
+  rehearse:
+    if: inputs.operation == 'rehearse'
+    needs: validate
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: release-candidate
+          path: artifacts/release
+          run-id: ${{ inputs.candidate_run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify the human approval and reviewed assets without release permissions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_DIGEST: ${{ inputs.candidate_digest }}
+        run: node scripts/release.mjs rehearse artifacts/release "$REVIEWED_DIGEST" "$GITHUB_REF"
+
+  publish:
+    if: inputs.operation == 'publish'
+    needs: validate
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: release-candidate
+          path: artifacts/release
+          run-id: ${{ inputs.candidate_run_id }}
+          github-token: ${{ github.token }}
+      - name: Publish the complete exact reviewed GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_DIGEST: ${{ inputs.candidate_digest }}
+        run: node scripts/release.mjs publish artifacts/release "$REVIEWED_DIGEST" "$GITHUB_REF"

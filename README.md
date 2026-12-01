@@ -4,26 +4,55 @@ Agent Auth gives a Linux agent a persistent Ethereum wallet identity and authori
 
 ## Installation
 
-Use the exact version and digests from a reviewed GitHub release. Node.js 22.22.0 or later and util-linux flock are needed at runtime. npm 10 or later installs the CLI.
+Use the exact version and SHA-256 digests from a reviewed [GitHub Release](https://github.com/CoinsAgent/agent-auth/releases). Agent Auth uses Node.js 22.22.0 or later and Linux `flock`. npm 10.9.9 is the tested CLI installer. Distribution requires no npmjs.com account or login. The pinned third-party Skills installer uses anonymous public npm downloads.
+
+Download `agent-auth-0.1.0.tgz` and `SHA256SUMS`. Compare the tarball SHA-256 with the reviewed digest before running it. For an immutable release, GitHub CLI can verify the release and the local asset.
 
 ```bash
-npm install -g @coinsagent/agent-auth@0.1.0
+gh release verify v0.1.0 --repo CoinsAgent/agent-auth
+gh release verify-asset v0.1.0 agent-auth-0.1.0.tgz --repo CoinsAgent/agent-auth
+npm install --global --offline --ignore-scripts ./agent-auth-0.1.0.tgz
 agent-auth doctor --skill-version 0.1.0
 ```
 
-Install the matching skill with the executable. Choose one agent and either project or user scope.
+After verifying the exact immutable asset, you can also give its versioned URL directly to npm.
+
+```bash
+npm install --global --ignore-scripts --no-audit --no-fund \
+  https://github.com/CoinsAgent/agent-auth/releases/download/v0.1.0/agent-auth-0.1.0.tgz
+```
+
+If your npm configuration restricts URL installs, use the verified local download. Use a user-writable npm prefix and put its `bin` directory on PATH for a persistent installation.
+
+Install the matching skill with the installed executable. Use `--global` for user scope or `--scope project` from the intended project.
 
 ```bash
 agent-auth setup skills --agent codex --scope project
 ```
 
-From a machine without the CLI, integrated onboarding installs both the exact CLI version and skill:
+On a machine without the CLI, run onboarding from a verified download. Set `REVIEWED_SHA256` to the reviewed tarball digest. Setup uses the verified local file for persistent installation and installs its matching skill.
 
 ```bash
-npx --yes --package=@coinsagent/agent-auth@0.1.0 -- agent-auth setup skills --agent codex --scope project --install-cli
+npm exec --yes --ignore-scripts --package=./agent-auth-0.1.0.tgz -- \
+  agent-auth setup --agent codex --global --tarball ./agent-auth-0.1.0.tgz --sha256 "$REVIEWED_SHA256"
 ```
 
-For skill-only installation, install the `agent-auth` skill from the reviewed Git tag with a compatible installer, for example `gh skill install CoinsAgent/agent-auth agent-auth --pin v0.1.0 --agent codex --scope project`. The matching release also provides a SHA-256 verified skill archive. Copy its `agent-auth/` directory into the runtime's skill location. The skill checks that the CLI is installed before using it.
+For onboarding directly from a verified immutable GitHub release, use its exact URL.
+
+```bash
+npm exec --yes --ignore-scripts \
+  --package=https://github.com/CoinsAgent/agent-auth/releases/download/v0.1.0/agent-auth-0.1.0.tgz -- \
+  agent-auth setup --agent codex --global
+```
+
+For skill-only installation, check the selected destination for an existing `agent-auth` skill before running the noninteractive installer. Select the reviewed Git tag or substitute its full reviewed commit. Omit `--global` for project scope.
+
+```bash
+npx --yes skills@1.9.1 add CoinsAgent/agent-auth@v0.1.0 \
+  --skill agent-auth --agent codex --global --copy --yes
+```
+
+The release also includes `agent-auth-skill-0.1.0.tar.gz`. Verify its SHA-256 and copy the extracted `agent-auth/` directory to the selected runtime location. The skill checks for a compatible CLI on first use. For the other supported targets, use the `claude-code` or `openclaw` selector.
 
 | Runtime | Project skill root | User skill root |
 |---|---|---|
@@ -49,14 +78,18 @@ agent-auth logout
 
 See the [command reference](skills/agent-auth/references/workflow.md) for registration and management. The initial identity binds one runtime to one issuer. Its protected state stays in `${XDG_STATE_HOME:-$HOME/.local/state}/walletgate`, outside the projects, packages and skill directories. Keep the same protected state root across upgrades, rollback and reinstallation. Use separate OS users or properly isolated runtimes for credential isolation.
 
-Upgrade or roll back by selecting a reviewed compatible version and reinstalling its matching skill. Standard software uninstallation leaves state in place. Use logout to revoke the current agent session.
+Upgrade or roll back by selecting a reviewed compatible release and installing its verified tarball and matching pinned skill. Use `npm uninstall --global @coinsagent/agent-auth` to remove the CLI. For a skill installed directly with Skills CLI, use `npx --yes skills@1.9.1 remove agent-auth --agent codex --global --yes` for the matching target and scope. For a setup or manual copy, remove the selected skill directory. Software uninstallation retains the protected wallet state. Use logout to revoke the current agent session.
 
 ## Development
 
 WalletGate owns the deterministic protocol and storage implementation. Agent Auth consumes a verified compiled artifact and publishes its exact source revision and bundled dependency manifest. The autonomous CLI communicates through the public WalletGate APIs.
 
-Run `npm ci` and `npm run verify` in the independent checkout. Run `npm run audit:bundle` for the bundled dependency audit. To update WalletGate, build the artifact at the reviewed source commit and run `node scripts/import-walletgate.mjs ARTIFACT_DIRECTORY SOURCE_COMMIT MANIFEST_SHA256`. Run `npm run release:prepare` from a committed candidate to produce versioned local artifacts. Release candidates require human review of their source commit, compatibility and digests, followed by protected environment approval for authorized publication.
+Run `npm ci` and `npm run verify` in the independent checkout. Run `npm run audit:bundle` for the bundled dependency audit. To update WalletGate, build the artifact at the reviewed source commit and run `node scripts/import-walletgate.mjs ARTIFACT_DIRECTORY SOURCE_COMMIT MANIFEST_SHA256`. Run `npm run release:prepare` from a clean, committed candidate to produce versioned local artifacts.
 
-For an authorized release, dispatch the release workflow against the matching version tag with both inputs blank. Review that run's provenance, source, compatibility and artifact digests. Dispatch the publishing path on the same tag with the prepare run ID and reviewed manifest digest. After a human approves the protected `release` environment, the job verifies and publishes the previously prepared artifacts.
+## Release workflow
 
-Configure npm trusted publishing for GitHub account `CoinsAgent`, repository `agent-auth`, workflow `release.yml`, and environment `release`, with direct publication permitted. The package maintainer handles first-package bootstrap through a separately authorized registry operation if the package has no settings yet. The GitHub environment must require a human reviewer and disable administrator bypass.
+1. Dispatch the GitHub release workflow with `operation=prepare` on `main` for rehearsal or on the exact version tag for publication. Review the successful run's two source revisions, compatibility, SBOM, attestations, asset inventory and SHA-256 digests.
+2. In an authorized rehearsal, dispatch `operation=rehearse` on the same ref with the reviewed `candidate_run_id` and `candidate_digest`. Exercise waiting, rejection and cancellation using separate runs. Approve a fresh run to verify the same candidate's files in the protected `release` environment. The rehearsal has read-only access to release content.
+3. For a separately authorized public release, dispatch `operation=publish` on the matching version tag with that tag's reviewed preparation run ID and manifest digest. A human approves the protected `release` environment. The job revalidates the prior attested assets and exact tag, then uploads to a draft. It makes the draft public after verifying the complete set. If an upload fails, preserve the reviewed files and inspect the draft before retrying.
+
+The `release` environment requires a human reviewer and administrator bypass disabled. Enable GitHub release immutability before an authorized public release to support verified URL onboarding. GitHub Releases is the sole distribution destination.

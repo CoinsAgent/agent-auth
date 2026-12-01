@@ -11,13 +11,13 @@ const compatibility = JSON.parse(await readFile(join(root, 'compatibility.json')
 const pkg = JSON.parse(await readFile(join(root, 'package.json')));
 const manifest = await verifyWalletGate(vendor, compatibility.walletgate.sourceCommit, compatibility.walletgate.manifestSha256);
 
-if (Object.hasOwn(pkg, 'dependencies') || Object.hasOwn(pkg, 'optionalDependencies') ||
+if (pkg.private !== true || !/^\d+\.\d+\.\d+$/.test(compatibility.skillsInstaller) || Object.hasOwn(pkg, 'dependencies') || Object.hasOwn(pkg, 'optionalDependencies') ||
     !['release', 'cli', 'skill'].every(key => compatibility[key] === pkg.version) ||
     !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version)) {
   throw new Error('The independent package must use coordinated versions and its reviewed bundled dependencies.');
 }
 const approvedFiles = [
-  'src/agent-auth.mjs', 'src/install-skill.mjs', 'skills/agent-auth/SKILL.md', 'skills/agent-auth/LICENSE',
+  'src/agent-auth.mjs', 'src/install-skill.mjs', 'src/release-source.mjs', 'skills/agent-auth/SKILL.md', 'skills/agent-auth/LICENSE',
   'skills/agent-auth/references/workflow.md', 'compatibility.json', 'vendor/walletgate/agent-cli.mjs',
   'vendor/walletgate/manifest.json', 'vendor/walletgate/third-party.txt', 'vendor/walletgate/LICENSE',
 ];
